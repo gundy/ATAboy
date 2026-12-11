@@ -579,7 +579,10 @@ static void draw_selection_menu_ex(uint16_t *id, int selected_idx, bool force_mo
     cdc_puts(BOX_MLD); emit_n(BOX_HH, 62); cdc_puts(BOX_MRD);
 
     cdc_printf("\033[%d;%dH" BOX_VH "  " BOX_ARRU " " BOX_ARRD ": Mode    TAB: Change CHS     Enter: Select    Esc: Quit " BOX_VH, start_row+11, start_col);
-    cdc_printf("\033[%d;%dH" BOX_VH "  \033[33m   LBA Recommended for modern drives; NORMAL for legacy.    \033[0m" SEL_RED BOX_VH, start_row+12, start_col);
+    if (force_mode)
+        cdc_printf("\033[%d;%dH" BOX_VH "  \033[33m   D: Switch Master/Slave    (no IDENTIFY - set CHS w/ TAB) \033[0m" SEL_RED BOX_VH, start_row+12, start_col);
+    else
+        cdc_printf("\033[%d;%dH" BOX_VH "  \033[33m   LBA Recommended for modern drives; NORMAL for legacy.    \033[0m" SEL_RED BOX_VH, start_row+12, start_col);
 
     // Row 13: bottom
     cdc_printf("\033[%d;%dH", start_row+13, start_col);
@@ -878,6 +881,13 @@ void core1_entry(void) {
                     int ch = get_input();
                     if (ch == -1) { tight_loop_contents(); continue; }
                     if (ch == KEY_ESC) { waiting = false; }
+                    else if (ch == 'd' || ch == 'D') {
+                        // Probe may have landed on the wrong device (e.g. pre-ATA
+                        // drives that ignore the DEV bit) — let the user pick.
+                        config.dev_base = (config.dev_base == 0xB0) ? 0xA0 : 0xB0;
+                        ide_select_device(config.dev_base);
+                        sd = true;
+                    }
                     else if (ch == '\t' || ch == KEY_ENTER) {
                         geo_idx = 3; draw_selection_menu_ex(dummy_id, geo_idx, true);
                         int mf[3] = {detect_cyls, detect_heads, detect_spt};

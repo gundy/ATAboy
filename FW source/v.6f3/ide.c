@@ -226,7 +226,18 @@ bool ide_set_geometry(uint8_t heads, uint8_t spt) {
 // ---------------------------------------------------------------------------
 
 bool ide_identify(uint16_t *buf) {
-    if (!ide_wait_until_ready(1000)) return false;
+    // Select first: status reflects the selected device.
+    ide_write_reg(6, dev_base);
+    busy_wait_us_32(50);
+
+    // Only require BSY=0, not DRDY — some pre-ATA drives don't assert DRDY
+    // until INITIALIZE DRIVE PARAMETERS, but still accept IDENTIFY.
+    uint32_t start = to_ms_since_boot(get_absolute_time());
+    while (ide_read_reg(7) & 0x80) {
+        if (to_ms_since_boot(get_absolute_time()) - start >= 1000) return false;
+        busy_wait_us_32(10);
+    }
+
     if (ide_read_reg(7) & 0x08) ide_drain_sector();   // drain stranded DRQ before command
     ide_write_reg(6, dev_base);
     ide_write_reg(7, 0xEC);
